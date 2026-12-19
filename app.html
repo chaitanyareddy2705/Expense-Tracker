@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Finance Pro Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+ <link rel="stylesheet" href="style1.css">
+</head>
+
+<body>
+<div class="container">
+
+<div class="top-bar">
+<h2>💎 Finance Pro Dashboard</h2>
+<button onclick="logout()">Logout</button>
+</div>
+
+<!-- STEP 1 -->
+<div class="step active" id="step1">
+<h2 style="color:white;">Dashboard Summary</h2>
+<div class="dashboard">
+<div class="card stat">
+<h3>Total Income</h3>
+<h2 class="income" id="incomeCounter">₹0</h2>
+</div>
+<div class="card stat">
+<h3>Total Expense</h3>
+<h2 class="expense" id="expenseCounter">₹0</h2>
+</div>
+<div class="card stat">
+<h3>Balance</h3>
+<h2 id="balanceCounter">₹0</h2>
+</div>
+</div>
+<button onclick="nextStep(2)">Next →</button>
+</div>
+
+<!-- STEP 2 -->
+<div class="step" id="step2">
+<h2 style="color:white;">Add Transaction</h2>
+<div class="card">
+<input type="date" id="date">
+<select id="type">
+<option value="Income">Income</option>
+<option value="Expense">Expense</option>
+</select>
+<select id="category">
+<option>Food</option>
+<option>Transport</option>
+<option>Shopping</option>
+<option>Bills</option>
+<option>Other</option>
+</select>
+<input type="number" id="amount" placeholder="Amount">
+<input type="text" id="description" placeholder="Description">
+<button onclick="addTransaction()">Add</button>
+</div>
+<button onclick="prevStep(1)">← Back</button>
+<button onclick="nextStep(3)">Next →</button>
+</div>
+
+<!-- STEP 3 -->
+<div class="step" id="step3">
+<h2 style="color:white;">Transaction History</h2>
+<div class="card">
+<table>
+<thead>
+<tr>
+<th>Date</th><th>Type</th><th>Category</th>
+<th>Amount</th><th>Description</th><th>Action</th>
+</tr>
+</thead>
+<tbody id="list"></tbody>
+</table>
+<br>
+<button onclick="exportCSV()">⬇ Export CSV</button>
+</div>
+<button onclick="prevStep(2)">← Back</button>
+<button onclick="nextStep(4)">Next →</button>
+</div>
+
+<!-- STEP 4 -->
+<div id="step4" class="step">
+<h2>Analytics Dashboard</h2>
+<div class="charts-grid">
+<div class="chart-box"><h3>Expense Distribution</h3><canvas id="pieChart"></canvas></div>
+<div class="chart-box"><h3>Category Comparison</h3><canvas id="barChart"></canvas></div>
+<div class="chart-box"><h3>Monthly Trend</h3><canvas id="lineChart"></canvas></div>
+</div>
+<button onclick="prevStep(3)">← Back</button>
+</div>
+
+</div>
+
+<script>
+if(!localStorage.getItem("sessionUser")) window.location.href="login.html";
+
+let user=localStorage.getItem("sessionUser");
+let data=JSON.parse(localStorage.getItem("finance_"+user))||[];
+
+function logout(){
+localStorage.removeItem("sessionUser");
+window.location.href="login.html";
+}
+
+function nextStep(step){
+document.querySelectorAll(".step").forEach(s=>s.classList.remove("active"));
+document.getElementById("step"+step).classList.add("active");
+if(step===4)setTimeout(updateCharts,300);
+}
+
+function prevStep(step){nextStep(step);}
+
+function display(){
+let income=0,expense=0;
+let list=document.getElementById("list");
+list.innerHTML="";
+data.forEach((item,i)=>{
+if(item.type==="Income") income+=item.amount;
+else expense+=item.amount;
+list.innerHTML+=`
+<tr>
+<td>${item.date}</td>
+<td>${item.type}</td>
+<td>${item.category}</td>
+<td>₹${item.amount}</td>
+<td>${item.description}</td>
+<td><button onclick="deleteItem(${i})">Delete</button></td>
+</tr>`;
+});
+document.getElementById("incomeCounter").innerText="₹"+income;
+document.getElementById("expenseCounter").innerText="₹"+expense;
+document.getElementById("balanceCounter").innerText="₹"+(income-expense);
+}
+
+function addTransaction(){
+const date=document.getElementById("date").value;
+const type=document.getElementById("type").value;
+const category=document.getElementById("category").value;
+const amount=parseFloat(document.getElementById("amount").value);
+const description=document.getElementById("description").value;
+
+if(!date||isNaN(amount)||amount<=0){alert("Fill properly");return;}
+
+data.push({date,type,category,amount,description});
+localStorage.setItem("finance_"+user,JSON.stringify(data));
+display();
+
+document.getElementById("date").value="";
+document.getElementById("amount").value="";
+document.getElementById("description").value="";
+}
+
+function deleteItem(i){
+data.splice(i,1);
+localStorage.setItem("finance_"+user,JSON.stringify(data));
+display();
+}
+
+function exportCSV(){
+if(data.length===0){alert("No transactions to export!");return;}
+let csv="\uFEFFDate,Type,Category,Amount,Description\n";
+data.forEach(item=>{
+csv+=`"${item.date}","${item.type}","${item.category}","${item.amount}","${item.description||""}"\n`;
+});
+const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
+const url=URL.createObjectURL(blob);
+const link=document.createElement("a");
+link.href=url;
+link.download=user+"_finance_data.csv";
+document.body.appendChild(link);
+link.click();
+document.body.removeChild(link);
+}
+
+let pieChart,barChart,lineChart;
+function updateCharts(){
+if(data.length===0)return;
+let cat={},month={};
+data.forEach(item=>{
+cat[item.category]=(cat[item.category]||0)+Number(item.amount);
+const m=item.date.slice(0,7);
+month[m]=(month[m]||0)+Number(item.amount);
+});
+if(pieChart)pieChart.destroy();
+if(barChart)barChart.destroy();
+if(lineChart)lineChart.destroy();
+
+pieChart=new Chart(document.getElementById("pieChart"),{
+type:"pie",
+data:{labels:Object.keys(cat),datasets:[{data:Object.values(cat)}]},
+options:{responsive:true,maintainAspectRatio:false}
+});
+barChart=new Chart(document.getElementById("barChart"),{
+type:"bar",
+data:{labels:Object.keys(cat),datasets:[{data:Object.values(cat)}]},
+options:{responsive:true,maintainAspectRatio:false}
+});
+lineChart=new Chart(document.getElementById("lineChart"),{
+type:"line",
+data:{labels:Object.keys(month),datasets:[{data:Object.values(month),fill:false}]},
+options:{responsive:true,maintainAspectRatio:false}
+});
+}
+
+display();
+</script>
+
+</body>
+</html>
